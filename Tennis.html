@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ATP Broadcast Simulator v4.0 - Final Design</title>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            /* Palette TV Broadcast chuẩn */
+            --tv-bg: #050b14;
+            --tv-panel: #0f1c30;
+            --tv-accent-blue: #00a8ff; 
+            --tv-accent-yellow: #dfff00; /* Neon Yellow chuẩn ATP */
+            --tv-text-dim: #6e7f91;
+            --tv-win-green: #00ff85;
+            --modal-bg: #111822;
+            --border-color: #2c3e50;
+        }
+
+        body { 
+            font-family: 'Roboto Condensed', sans-serif; 
+            background-color: var(--tv-bg); 
+            margin: 0; padding: 0; 
+            color: #eee; height: 100vh; overflow: hidden; 
+        }
+        
+        /* --- LAYOUT MANAGERS --- */
+        .screen-section { width: 100%; height: 100vh; padding: 20px; box-sizing: border-box; overflow-y: auto; }
+
+        /* SETUP SCREEN */
+        #screen-setup { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; max-width: 1200px; margin: 0 auto; }
+        .panel { background: #151f2e; padding: 25px; border-radius: 8px; box-shadow: 0 4px 15px rgba(0,0,0,0.5); border: 1px solid #2c3e50; }
+        h3 { margin-top: 0; color: var(--tv-accent-blue); text-transform: uppercase; letter-spacing: 1px; border-bottom: 2px solid var(--tv-accent-yellow); padding-bottom: 10px; display: inline-block;}
+        
+        /* Input Styles */
+        input, select, textarea { 
+            background: #0a101a; border: 1px solid #334; color: white; 
+            font-family: 'Roboto Condensed', sans-serif; font-size: 1rem;
+        }
+        .col-header { color: #888; font-size: 0.9em; text-transform: uppercase; }
+        .data-input { padding: 10px; border-radius: 4px; resize: none; font-family: monospace; }
+        
+        /* Buttons */
+        .btn { padding: 12px 25px; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; transition: 0.2s; text-transform: uppercase; letter-spacing: 1px; font-family: inherit;}
+        .btn-green { background: linear-gradient(90deg, #56ab2f, #a8e063); color: #003300; font-size: 1.3em; width: 100%; margin-top: 20px; font-weight: 900;}
+        .btn-blue { background: var(--tv-accent-blue); color: #002; }
+        .btn-gray { background: #333; color: #ccc; margin-bottom: 20px; border: 1px solid #555;}
+        .btn:hover { filter: brightness(1.2); transform: translateY(-1px); }
+
+        /* MATCH SCREEN */
+        #screen-match { display: none; flex-direction: column; align-items: center; justify-content: flex-start; background: #000; }
+
+        /* --- GRAPHICS: SCOREBOARD --- */
+        .atp-scoreboard {
+            width: 100%; max-width: 900px;
+            background: linear-gradient(90deg, #0d1b33 0%, #030812 100%);
+            border-radius: 0px 4px 4px 0px;
+            border-left: 6px solid var(--tv-accent-blue);
+            box-shadow: 0 20px 50px rgba(0,0,0,0.8);
+            margin-bottom: 30px; margin-top: 10px;
+        }
+
+        .match-info-header { 
+            display: flex; justify-content: space-between; 
+            padding: 8px 20px; background: rgba(255,255,255,0.05);
+            font-size: 0.9rem; color: var(--tv-accent-blue); font-weight: bold; letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+        .win-rate-display { color: #888; font-size: 0.8em; margin-left: 10px; letter-spacing: 0; text-transform: none; }
+        
+        .sb-grid {
+            display: grid; 
+            /* Name | Sets (5) | Game Points */
+            grid-template-columns: 3.5fr repeat(5, 1fr) 1.3fr; 
+            gap: 1px; 
+            background: #222; 
+            border: 1px solid #333;
+        }
+
+        .sb-row { display: contents; }
+
+        .sb-cell {
+            height: 80px; 
+            display: flex; align-items: center; justify-content: center;
+            font-size: 2.2rem; font-weight: bold; 
+            background: #0b1421; 
+            color: var(--tv-text-dim);
+        }
+
+        /* Tên VĐV */
+        .sb-name {
+            justify-content: flex-start; padding-left: 25px;
+            color: white; font-size: 1.8rem; text-transform: uppercase; 
+            letter-spacing: 0.5px; position: relative;
+            font-weight: 900;
+            background: linear-gradient(90deg, #0f1c30 0%, #050b14 100%);
+        }
+
+        /* Dấu chấm giao bóng */
+        .server-dot {
+            width: 8px; height: 8px; background: var(--tv-accent-yellow); border-radius: 50%; 
+            margin-right: 20px; opacity: 0; 
+            box-shadow: 0 0 10px var(--tv-accent-yellow), 0 0 20px var(--tv-accent-yellow);
+        }
+        .is-serving .server-dot { opacity: 1; }
+
+        /* STYLE SCOREBOARD STATUS */
+        .set-active { 
+            background: linear-gradient(135deg, #005bea 0%, #00c6fb 100%) !important; 
+            color: white !important; 
+            text-shadow: 0 1px 2px rgba(0,0,0,0.5);
+        } 
+        
+        .set-finished { 
+            color: #fff !important; 
+            background: #15202b !important;
+        } 
+
+        .set-winner {
+            color: var(--tv-accent-yellow) !important;
+            text-shadow: 0 0 15px rgba(223, 255, 0, 0.5);
+            font-weight: 900 !important;
+        }
+        
+        .sb-game { 
+            background: #ffffff !important; 
+            color: #000000 !important; 
+            font-size: 2.6rem; font-weight: 900;
+            letter-spacing: -2px;
+        }
+        
+        .point-flash { 
+            background: #fff200 !important; 
+            color: #000 !important; 
+            transition: none; 
+        }
+
+        /* CONTROLS AREA */
+        .control-area { text-align: center; width: 100%; max-width: 500px; position: relative; z-index: 10; margin-bottom: 20px;}
+        .btn-hit {
+            width: 100%; padding: 25px; border-radius: 50px;
+            font-size: 2rem; text-transform: uppercase; letter-spacing: 3px; font-weight: 900;
+            background: linear-gradient(135deg, #00c6ff, #0072ff);
+            border: none; color: white; cursor: pointer;
+            box-shadow: 0 10px 30px rgba(0, 114, 255, 0.5); 
+            transition: all 0.1s; font-family: inherit;
+        }
+        .btn-hit:active { transform: scale(0.96); box-shadow: 0 5px 15px rgba(0, 114, 255, 0.4); }
+        .speed-radio { margin-top: 20px; color: #888; display: flex; gap: 30px; justify-content: center; font-size: 1.2rem;}
+        input[type="radio"] { transform: scale(1.5); accent-color: var(--tv-accent-blue); margin-right: 10px; }
+
+        /* LOG AREA */
+        .log-area { 
+            width: 100%; max-width: 900px; flex: 1; margin-bottom: 20px;
+            overflow-y: auto; background: #000; 
+            font-family: 'Consolas', monospace; padding: 15px; border: 1px solid #333;
+            font-size: 0.9rem; line-height: 1.6;
+        }
+        .log-area::-webkit-scrollbar { width: 8px; }
+        .log-area::-webkit-scrollbar-track { background: #111; }
+        .log-area::-webkit-scrollbar-thumb { background: #333; border-radius: 4px; }
+
+        .log-entry { margin-bottom: 4px; border-bottom: 1px solid #111; padding-bottom: 4px; }
+        .log-time { color: #555; margin-right: 8px; font-size: 0.8em; }
+        .log-point { color: #fff; }
+        .log-game { color: var(--tv-accent-blue); font-weight: bold; }
+        .log-set { color: var(--tv-accent-yellow); font-weight: 900; text-transform: uppercase; border: 1px solid #333; padding: 5px; text-align: center; margin: 10px 0; background: #111;}
+
+        /* --- MODAL RESULT STYLE --- */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.95); display: none; justify-content: center; align-items: center; z-index: 1000;
+        }
+        .modal-content {
+            background: var(--modal-bg); 
+            padding: 50px 40px; 
+            border-radius: 8px; 
+            width: 800px; 
+            text-align: center; color: white;
+            box-shadow: 0 30px 80px rgba(0,0,0,1); 
+            border: 1px solid #333;
+        }
+        
+        .modal-title {
+            color: var(--tv-accent-yellow);
+            font-size: 3.5rem; 
+            font-weight: 900;
+            text-transform: uppercase;
+            margin: 0;
+            line-height: 1;
+            text-shadow: 0 0 30px rgba(223, 255, 0, 0.2);
+        }
+        
+        .modal-subtitle {
+            color: #666;
+            font-size: 0.9rem;
+            letter-spacing: 4px;
+            text-transform: uppercase;
+            margin-top: 10px;
+            margin-bottom: 40px;
+        }
+
+        /* Bảng kết quả */
+        .final-table { 
+            width: 100%; 
+            border-collapse: collapse; 
+            margin-bottom: 40px; 
+            background: #151f2e;
+        }
+        
+        .final-table td { 
+            padding: 20px; 
+            font-size: 2.5rem; 
+            font-weight: bold; 
+            border: 1px solid var(--border-color);
+            color: #888; 
+            width: 60px;
+            text-align: center;
+        }
+        
+        /* Cột tên */
+        .final-table .name-cell { 
+            font-size: 1.8rem; 
+            text-align: left; 
+            width: auto; 
+            color: white; 
+            text-transform: uppercase; 
+            border-color: var(--border-color);
+            padding-left: 30px;
+            font-weight: 900;
+        }
+        
+        /* Highlight Winner Styles */
+        .row-winner .name-cell { color: var(--tv-accent-yellow) !important; }
+        .row-winner td { color: #fff; }
+        .row-loser td { color: #6e7f91; }
+
+        .modal-buttons {
+            display: flex; gap: 15px; justify-content: center;
+        }
+
+    </style>
+</head>
+<body>
+
+    <div id="screen-setup" class="screen-section">
+        <div class="panel">
+            <h3>1. CƠ SỞ DỮ LIỆU</h3>
+            <div style="display: grid; grid-template-columns: 50px 1fr 100px; gap: 10px; margin-bottom: 5px;">
+                <div class="col-header">Rank</div><div class="col-header">Tên VĐV</div><div class="col-header">Điểm</div>
+            </div>
+            <div style="display: grid; grid-template-columns: 50px 1fr 100px; gap: 10px; height: 400px;">
+                <div class="rank-column" id="rank-display" style="background: #0a101a; color: #666; text-align: center; overflow: hidden; padding-top: 10px; line-height: 20px; font-size: 14px;"></div>
+                <textarea id="input-names" class="data-input" placeholder="Tên VĐV..."></textarea>
+                <textarea id="input-points" class="data-input" placeholder="Điểm số..."></textarea>
+            </div>
+            <div style="margin-top: 15px; display: flex; justify-content: space-between; align-items: center;">
+                <span id="db-status" style="color: #666;">⚠ Chưa tải dữ liệu</span>
+                <button class="btn btn-blue" onclick="saveData()">💾 Lưu Dữ Liệu</button>
+            </div>
+        </div>
+
+        <div class="panel">
+            <h3>2. THIẾT LẬP TRẬN ĐẤU</h3>
+            <div style="display: flex; flex-direction: column; gap: 20px;">
+                <div style="display: flex; gap: 20px;">
+                    <div style="flex:1">
+                        <label style="color:#888; display:block; margin-bottom:5px">PLAYER 1 (Rank)</label>
+                        <input type="number" id="p1-rank" style="width:100%; padding: 12px; font-weight:bold; font-size: 1.2rem;" placeholder="VD: 1" onchange="previewMatch()">
+                        <div id="preview-p1" style="color: var(--tv-accent-blue); margin-top: 5px; font-weight: bold; text-transform: uppercase;">...</div>
+                    </div>
+                    <div style="flex:1">
+                        <label style="color:#888; display:block; margin-bottom:5px">PLAYER 2 (Rank)</label>
+                        <input type="number" id="p2-rank" style="width:100%; padding: 12px; font-weight:bold; font-size: 1.2rem;" placeholder="VD: 2" onchange="previewMatch()">
+                        <div id="preview-p2" style="color: var(--tv-accent-blue); margin-top: 5px; font-weight: bold; text-transform: uppercase;">...</div>
+                    </div>
+                </div>
+                
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; background: #0a101a; padding: 15px; border-radius: 6px;">
+                    <div>
+                        <label style="color:#666; font-size: 0.8rem;">Tỉ lệ chênh lệch %</label>
+                        <input type="number" id="skill-factor" value="100" style="width:100%; padding:8px;">
+                    </div>
+                    <div>
+                        <label style="color:#666; font-size: 0.8rem;">Tăng tỉ lệ game cầm giao</label>
+                        <input type="number" id="serve-adv" value="1000" style="width:100%; padding:8px;">
+                    </div>
+                    
+                    <div>
+                        <label style="color:#666; font-size: 0.8rem;">ROUND</label>
+                        <select id="round-select" style="width:100%; padding:8px;">
+                            <option value="R64">ROUND OF 64</option>
+                            <option value="R32">ROUND OF 32</option>
+                            <option value="R16">ROUND OF 16</option>
+                            <option value="QF">QUARTERFINAL</option>
+                            <option value="SF" selected>SEMIFINAL</option>
+                            <option value="F">FINAL</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label style="color:#666; font-size: 0.8rem;">Format</label>
+                        <select id="match-bo" style="width:100%; padding:8px;">
+                            <option value="3">BEST OF 3</option>
+                            <option value="5">BEST OF 5</option>
+                        </select>
+                    </div>
+                </div>
+
+                <button class="btn btn-green" onclick="startMatch()">BẮT ĐẦU TRẬN ĐẤU ▶</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="screen-match" class="screen-section">
+        <div style="width: 100%; max-width: 900px;">
+            <button class="btn btn-gray" onclick="backToMenu()">⬅ MENU</button>
+        </div>
+
+        <div id="atp-board" class="atp-scoreboard">
+            <div class="match-info-header">
+                <div>
+                    <span id="match-round-display">SEMIFINAL</span>
+                    <span id="win-rate-display" class="win-rate-display"></span>
+                </div>
+                <span id="match-state-text" style="color: var(--tv-accent-yellow);">LIVE</span>
+            </div>
+
+            <div class="sb-grid">
+                <div class="sb-row" id="row-p1">
+                    <div class="sb-cell sb-name">
+                        <div class="server-dot"></div>
+                        <span id="d-p1-name">PLAYER 1</span>
+                    </div>
+                    <div class="sb-cell" id="p1-s1"></div>
+                    <div class="sb-cell" id="p1-s2"></div>
+                    <div class="sb-cell" id="p1-s3"></div>
+                    <div class="sb-cell" id="p1-s4"></div>
+                    <div class="sb-cell" id="p1-s5"></div>
+                    <div class="sb-cell sb-game" id="p1-game">0</div>
+                </div>
+
+                <div class="sb-row" id="row-p2">
+                    <div class="sb-cell sb-name">
+                        <div class="server-dot"></div>
+                        <span id="d-p2-name">PLAYER 2</span>
+                    </div>
+                    <div class="sb-cell" id="p2-s1"></div>
+                    <div class="sb-cell" id="p2-s2"></div>
+                    <div class="sb-cell" id="p2-s3"></div>
+                    <div class="sb-cell" id="p2-s4"></div>
+                    <div class="sb-cell" id="p2-s5"></div>
+                    <div class="sb-cell sb-game" id="p2-game">0</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="control-area">
+            <button id="btn-play" class="btn-hit" onclick="onPlayClick()">🎾ĐÁNH BÓNG</button>
+            
+            <div class="speed-radio">
+                <label><input type="radio" name="play-mode" value="point" checked> Từng điểm</label>
+                <label><input type="radio" name="play-mode" value="game"> Hết Game</label>
+            </div>
+        </div>
+
+        <div class="log-area" id="game-log"></div>
+    </div>
+
+    <div id="result-modal" class="modal-overlay">
+        <div class="modal-content">
+            <h1 id="modal-title-text" class="modal-title">NOVAK DJOKOVIC WINS!</h1>
+            <div class="modal-subtitle">MATCH COMPLETED</div>
+            
+            <table class="final-table" id="final-score-table">
+            </table>
+            
+            <div class="modal-buttons">
+                <button id="btn-copy-res" class="btn btn-blue" style="padding: 15px 30px; display: flex; align-items: center; justify-content: center; gap: 10px;" onclick="copyScoreExcel()">
+                    <span>📋 COPY KẾT QUẢ</span>
+                </button>
+                <button class="btn btn-gray" style="padding: 15px 30px; margin:0;" onclick="closeModal()">ĐÓNG</button>
+            </div>
+        </div>
+    </div>
+
+<script>
+    // --- DOM Elements ---
+    const screenSetup = document.getElementById('screen-setup');
+    const screenMatch = document.getElementById('screen-match');
+    const modal = document.getElementById('result-modal');
+
+    // --- 1. DATA HANDLING ---
+    const defaultData = [
+        { name: "Novak Djokovic", points: 9855 }, { name: "Carlos Alcaraz", points: 8805 },
+        { name: "Jannik Sinner", points: 8270 }, { name: "Daniil Medvedev", points: 6390 },
+        { name: "Alexander Zverev", points: 5115 }, { name: "Andrey Rublev", points: 5005 },
+        { name: "Holger Rune", points: 3700 }, { name: "Hubert Hurkacz", points: 3395 }
+    ];
+
+    let playersDB = []; let tourMax = 10000; let tourMin = 100;
+    
+    window.onload = function() {
+        let rankHtml = ""; for(let i=1; i<=64; i++) rankHtml += `${i}<br>`;
+        document.getElementById('rank-display').innerHTML = rankHtml;
+        
+        const saved = localStorage.getItem('tennis_db_offline');
+        if(saved) {
+            const data = JSON.parse(saved);
+            document.getElementById('input-names').value = data.names;
+            document.getElementById('input-points').value = data.points;
+        } else {
+            let nameStr = ""; let pointStr = "";
+            defaultData.forEach(p => { nameStr += p.name + "\n"; pointStr += p.points + "\n"; });
+            document.getElementById('input-names').value = nameStr.trim();
+            document.getElementById('input-points').value = pointStr.trim();
+        }
+        saveData();
+    };
+
+    function saveData() {
+        const nT = document.getElementById('input-names').value;
+        const pT = document.getElementById('input-points').value;
+        const nL = nT.split('\n'); const pL = pT.split('\n');
+        
+        playersDB = []; let maxP=0, minP=999999;
+        const limit = Math.max(64, nL.length);
+        
+        for(let i=0; i<limit; i++) {
+            let n = (nL[i]||"").trim(); 
+            if(n==="") { if (i < nL.length) n = `Player ${i+1}`; else break; } 
+            
+            let pStr = (pL[i]||"0").trim().replace(/[\.,]/g, '');
+            let p = parseInt(pStr); if(isNaN(p)) p=500;
+            
+            playersDB.push({rank:i+1, name:n, points:p});
+            if(p>maxP) maxP=p; if(p<minP && p>0) minP=p;
+        }
+        
+        if (maxP === minP) { maxP += 1000; minP = Math.max(0, minP - 1000); }
+        tourMax = maxP; tourMin = minP;
+        
+        localStorage.setItem('tennis_db_offline', JSON.stringify({names:nT, points:pT}));
+        document.getElementById('db-status').innerText = `✅ Đã tải ${playersDB.length} VĐV (Max:${maxP})`;
+        document.getElementById('db-status').style.color = "var(--tv-accent-blue)";
+        previewMatch();
+    }
+
+    function getPlayer(r) { return playersDB[r-1] || {rank:r, name:"Unknown", points:1000}; }
+    
+    function previewMatch() {
+        const r1 = document.getElementById('p1-rank').value;
+        const r2 = document.getElementById('p2-rank').value;
+        if(r1) document.getElementById('preview-p1').innerText = getPlayer(r1).name;
+        if(r2) document.getElementById('preview-p2').innerText = getPlayer(r2).name;
+    }
+
+    // --- 2. GAME LOGIC ---
+    let match = { active: false, over: false };
+    const P_NAMES = ['0', '15', '30', '40', 'AD'];
+
+    function startMatch() {
+        const r1 = parseInt(document.getElementById('p1-rank').value);
+        const r2 = parseInt(document.getElementById('p2-rank').value);
+        if(!r1 || !r2) return alert("Vui lòng nhập Rank cho cả 2 người chơi!");
+
+        const p1 = getPlayer(r1); const p2 = getPlayer(r2);
+        
+        const pointDiff = p1.points - p2.points; 
+        let tourRange = tourMax - tourMin;
+        if(tourRange <= 0) tourRange = 10000; 
+
+        const exponent = -2 * pointDiff / tourRange;
+        let baseProbOriginal = Math.round(10000 * (0.44 + (0.12 / (1 + Math.pow(10, exponent)))));
+        let skillFactor = (parseFloat(document.getElementById('skill-factor').value) || 100) / 100;
+        let finalBaseProbP1 = 5000 + Math.round((baseProbOriginal - 5000) * skillFactor);
+        
+        if (finalBaseProbP1 < 0) finalBaseProbP1 = 0; 
+        if (finalBaseProbP1 > 10000) finalBaseProbP1 = 10000;
+        let finalBaseProbP2 = 10000 - finalBaseProbP1;
+
+        match = {
+            active: true, over: false,
+            bo: parseInt(document.getElementById('match-bo').value),
+            currentSet: 1, isTieBreak: false,
+            p1: { ...p1, gameScore: 0, games: 0, sets: [null,null,null,null,null], baseProb: finalBaseProbP1, totalPoints: 0 },
+            p2: { ...p2, gameScore: 0, games: 0, sets: [null,null,null,null,null], baseProb: finalBaseProbP2, totalPoints: 0 }
+        };
+
+        document.getElementById('d-p1-name').innerText = p1.name;
+        document.getElementById('d-p2-name').innerText = p2.name;
+
+        const roundSelect = document.getElementById('round-select');
+        const roundText = roundSelect.options[roundSelect.selectedIndex].text;
+        const roundDisplay = document.getElementById('match-round-display');
+        roundDisplay.innerText = roundText;
+        if(roundSelect.value === 'F') roundDisplay.style.color = '#FFD700';
+        else roundDisplay.style.color = 'var(--tv-accent-blue)';
+
+        let rate1 = (finalBaseProbP1 / 100).toFixed(1);
+        let rate2 = (finalBaseProbP2 / 100).toFixed(1);
+        
+        screenSetup.style.display = 'none';
+        screenMatch.style.display = 'flex';
+        
+        document.getElementById('game-log').innerHTML = ""; 
+        updateUI();
+        
+        // --- SỬA LOG: THÊM DỮ LIỆU TỈ LỆ ---
+        logRaw(`🔥 <b>TRẬN ĐẤU BẮT ĐẦU:</b> ${p1.name} (${rate1}%) vs ${p2.name} (${rate2}%)`, 'log-game');
+    }
+
+    function backToMenu() {
+        if(confirm("Về menu? Trận đấu sẽ bị hủy.")) {
+            screenMatch.style.display = 'none';
+            screenSetup.style.display = 'grid';
+            match.active = false;
+            modal.style.display = 'none';
+        }
+    }
+
+    // --- SỬA: HÀM ĐÓNG MODAL VỀ MENU ---
+    function closeModal() {
+        modal.style.display = 'none';
+        screenMatch.style.display = 'none';
+        screenSetup.style.display = 'grid';
+        match.active = false;
+    }
+
+    function getCurrentMode() {
+        let setStartMode = ((match.currentSet - 1) % 4) + 1;
+        if (match.isTieBreak) {
+            let totalPoints = match.p1.gameScore + match.p2.gameScore;
+            let adjustedPoint = totalPoints; 
+            if (adjustedPoint === 0) return (setStartMode % 2 !== 0) ? 1 : 2; 
+            
+            let switches = Math.floor((totalPoints + 1) / 2);
+            let startIsP1 = (setStartMode % 2 !== 0);
+            
+            let currentIsP1 = (switches % 2 === 0) ? startIsP1 : !startIsP1;
+            return currentIsP1 ? 3 : 4; 
+        } else {
+            let totalGamesInSet = match.p1.games + match.p2.games;
+            let p1Serve = ((setStartMode - 1 + totalGamesInSet) % 2 === 0);
+            return p1Serve ? 1 : 2;
+        }
+    }
+    
+    function onPlayClick() {
+        if(!match.active || match.over) return;
+        let mode = document.querySelector('input[name="play-mode"]:checked').value;
+        if (mode === 'point') simulateSinglePoint();
+        else runFullGame();
+        updateUI(); 
+    }
+
+    function runFullGame() {
+        const initialGameSum = match.p1.games + match.p2.games;
+        const initialSet = match.currentSet;
+        let safety = 0;
+        while (!match.over && safety < 200) { 
+            simulateSinglePoint();
+            if (match.p1.games + match.p2.games !== initialGameSum || match.currentSet !== initialSet) break;
+            safety++;
+        }
+    }
+
+    function simulateSinglePoint() {
+        const mode = getCurrentMode();
+        
+        // --- SỬA: SỬ DỤNG WINDOW.CRYPTO ---
+        const array = new Uint32Array(1);
+        window.crypto.getRandomValues(array);
+        // Chia cho (2^32 + 1) để lấy số thực 0-1, sau đó nhân 10000
+        const rand = Math.floor((array[0] / (0xffffffff + 1)) * 10000) + 1;
+        
+        const adv = parseInt(document.getElementById('serve-adv').value) || 1000;
+
+        let winner = ''; let threshold = 0; let checkP1Win = true; 
+        
+        if (mode === 1 || mode === 3) { // P1 Serve
+             threshold = match.p1.baseProb + adv; checkP1Win = true;
+        } else { // P2 Serve
+             threshold = match.p2.baseProb + adv; checkP1Win = false;
+        }
+
+        if (checkP1Win) winner = (rand <= threshold) ? 'p1' : 'p2';
+        else winner = (rand <= threshold) ? 'p2' : 'p1';
+        
+        let el = document.getElementById(`${winner}-game`);
+        el.classList.add('point-flash');
+        setTimeout(()=>el.classList.remove('point-flash'), 150);
+
+        handleLogic(winner, (winner==='p1'?'p2':'p1'));
+    }
+
+    function handleLogic(w, l) {
+        let winObj = match[w]; let loseObj = match[l];
+        winObj.totalPoints++; 
+
+        let scoreStr = "";
+
+        if(match.isTieBreak) {
+            winObj.gameScore++;
+            scoreStr = `${match.p1.gameScore} - ${match.p2.gameScore}`;
+            logPoint(winObj.name, scoreStr, true);
+
+            if(winObj.gameScore >= 7 && (winObj.gameScore - loseObj.gameScore) >= 2) {
+                logRaw(`🏁 TIE-BREAK WON BY ${winObj.name.toUpperCase()}`, 'log-game');
+                winObj.games++; 
+                winSet(w);
+            }
+        } else {
+            let isGameWin = false;
+            
+            if(winObj.gameScore === 3 && loseObj.gameScore < 3) isGameWin = true;
+            else if(winObj.gameScore === 3 && loseObj.gameScore === 3) { 
+                winObj.gameScore=4; loseObj.gameScore=3; 
+                scoreStr = "Advantage " + winObj.name;
+            }
+            else if(winObj.gameScore === 4) isGameWin = true; 
+            else if(winObj.gameScore === 3 && loseObj.gameScore === 4) { 
+                winObj.gameScore=3; loseObj.gameScore=3; 
+                scoreStr = "Deuce";
+            }
+            else { 
+                winObj.gameScore++; 
+                let s1 = P_NAMES[match.p1.gameScore];
+                let s2 = P_NAMES[match.p2.gameScore];
+                scoreStr = `${s1} - ${s2}`;
+            }
+
+            if(isGameWin) {
+                 winGame(w);
+            } else {
+                 logPoint(winObj.name, scoreStr, false);
+            }
+        }
+    }
+
+    function winGame(w) {
+        match[w].games++; 
+        match.p1.gameScore=0; match.p2.gameScore=0;
+        
+        let g1 = match.p1.games, g2 = match.p2.games;
+        logRaw(`🏆 GAME: ${match[w].name} wins the game. (Set Score: ${g1}-${g2})`, 'log-game');
+
+        if(g1===6 && g2===6) { 
+            match.isTieBreak = true; 
+            logRaw("⚠️ ENTERING TIE-BREAK DECIDER!", 'log-game'); 
+        }
+        else if((g1>=6 || g2>=6) && Math.abs(g1-g2)>=2) {
+            winSet(w);
+        }
+    }
+
+    function winSet(w) {
+        let idx = match.currentSet-1;
+        match.p1.sets[idx] = match.p1.games; 
+        match.p2.sets[idx] = match.p2.games;
+        
+        let s1 = match.p1.sets[idx], s2 = match.p2.sets[idx];
+        logRaw(`🥇 SET ${match.currentSet} FINISHED: ${match[w].name} wins (${s1}-${s2})`, 'log-set');
+        
+        let target = Math.ceil(match.bo/2); 
+        let p1W=0, p2W=0;
+        for(let i=0; i<match.currentSet; i++) {
+            if(match.p1.sets[i] > match.p2.sets[i]) p1W++; 
+            else if(match.p2.sets[i] > match.p1.sets[i]) p2W++;
+        }
+
+        if(p1W===target || p2W===target) {
+            match.over = true; 
+            showMatchResult(p1W > p2W ? 'p1' : 'p2'); 
+        } else {
+            match.currentSet++; 
+            match.p1.games=0; match.p2.games=0; 
+            match.p1.gameScore=0; match.p2.gameScore=0; 
+            match.isTieBreak=false;
+        }
+    }
+
+    // --- LOGGING & UI ---
+    function logPoint(pName, score, isTB) {
+        const div = document.createElement('div');
+        div.className = 'log-entry';
+        const time = new Date().toLocaleTimeString('vi-VN', {hour12:false, hour:'2-digit', minute:'2-digit', second:'2-digit'});
+        div.innerHTML = `<span class="log-time">[${time}]</span> <span class="log-point">${pName} wins point.</span> <span style="color:#aaa; float:right;">${score}</span>`;
+        const logArea = document.getElementById('game-log');
+        logArea.insertBefore(div, logArea.firstChild);
+    }
+
+    function logRaw(msg, className) {
+        const div = document.createElement('div');
+        div.className = className || 'log-entry';
+        const time = new Date().toLocaleTimeString('vi-VN', {hour12:false, hour:'2-digit', minute:'2-digit', second:'2-digit'});
+        div.innerHTML = `<span class="log-time">[${time}]</span> ${msg}`;
+        const logArea = document.getElementById('game-log');
+        logArea.insertBefore(div, logArea.firstChild);
+    }
+
+    // --- UPDATE UI FUNCTION (Đã sửa và bổ sung đầy đủ) ---
+    function updateUI() {
+        // Update Game Points
+        let s1Val = match.isTieBreak ? match.p1.gameScore : P_NAMES[match.p1.gameScore];
+        let s2Val = match.isTieBreak ? match.p2.gameScore : P_NAMES[match.p2.gameScore];
+        
+        if (!match.isTieBreak) {
+            if (s1Val === 'AD' && s2Val === '40') s2Val = ''; 
+            else if (s2Val === 'AD' && s1Val === '40') s1Val = '';
+        }
+
+        document.getElementById('p1-game').innerText = s1Val;
+        document.getElementById('p2-game').innerText = s2Val;
+
+        // Server Dot
+        let mode = getCurrentMode();
+        let p1Serving = (mode === 1 || mode === 3);
+        if(p1Serving) {
+            document.getElementById('row-p1').classList.add('is-serving');
+            document.getElementById('row-p2').classList.remove('is-serving');
+        } else {
+            document.getElementById('row-p1').classList.remove('is-serving');
+            document.getElementById('row-p2').classList.add('is-serving');
+        }
+
+        // Loop through 5 possible sets
+        for(let i=0; i<5; i++) {
+            let el1 = document.getElementById(`p1-s${i+1}`);
+            let el2 = document.getElementById(`p2-s${i+1}`);
+            
+            // Reset styles
+            el1.className = 'sb-cell';
+            el2.className = 'sb-cell';
+
+            let val1 = "", val2 = "";
+
+            if (match.p1.sets[i] !== null) {
+                // Set đã xong
+                val1 = match.p1.sets[i];
+                val2 = match.p2.sets[i];
+                el1.classList.add('set-finished');
+                el2.classList.add('set-finished');
+                
+                if(val1 > val2) el1.classList.add('set-winner');
+                else el2.classList.add('set-winner');
+            } 
+            else if (i + 1 === match.currentSet && !match.over) {
+                // Set đang đánh
+                val1 = match.p1.games;
+                val2 = match.p2.games;
+                el1.classList.add('set-active');
+                el2.classList.add('set-active');
+            }
+
+            el1.innerText = val1;
+            el2.innerText = val2;
+        }
+    }
+
+    // --- HIỂN THỊ KẾT QUẢ ---
+    function showMatchResult(winnerKey) {
+        let winnerName = match[winnerKey].name;
+        document.getElementById('modal-title-text').innerText = winnerName + " WINS!";
+        
+        let table = document.getElementById('final-score-table');
+        table.innerHTML = ""; // Clear cũ
+        
+        // Tạo dòng Player 1
+        let row1 = document.createElement('tr');
+        if(winnerKey === 'p1') row1.className = 'row-winner'; else row1.className = 'row-loser';
+        
+        let tdName1 = document.createElement('td'); tdName1.className = 'name-cell'; tdName1.innerText = match.p1.name;
+        row1.appendChild(tdName1);
+        
+        for(let i=0; i<5; i++) {
+            if(match.p1.sets[i] !== null) {
+                let td = document.createElement('td'); td.innerText = match.p1.sets[i];
+                row1.appendChild(td);
+            }
+        }
+        table.appendChild(row1);
+
+        // Tạo dòng Player 2
+        let row2 = document.createElement('tr');
+        if(winnerKey === 'p2') row2.className = 'row-winner'; else row2.className = 'row-loser';
+        
+        let tdName2 = document.createElement('td'); tdName2.className = 'name-cell'; tdName2.innerText = match.p2.name;
+        row2.appendChild(tdName2);
+        
+        for(let i=0; i<5; i++) {
+            if(match.p2.sets[i] !== null) {
+                let td = document.createElement('td'); td.innerText = match.p2.sets[i];
+                row2.appendChild(td);
+            }
+        }
+        table.appendChild(row2);
+
+        modal.style.display = 'flex';
+    }
+
+    function copyScoreExcel() {
+        // Chỉ lấy điểm, tab separated
+        let listScore1 = [];
+        for (let i = 0; i < 5; i++) {
+            if (match.p1.sets[i] !== null) listScore1.push(match.p1.sets[i]);
+        }
+        let line1 = listScore1.join("\t");
+
+        let listScore2 = [];
+        for (let i = 0; i < 5; i++) {
+            if (match.p2.sets[i] !== null) listScore2.push(match.p2.sets[i]);
+        }
+        let line2 = listScore2.join("\t");
+
+        let text = line1 + "\n" + line2;
+        navigator.clipboard.writeText(text).then(() => {
+            let btn = document.getElementById('btn-copy-res');
+            let original = btn.innerHTML;
+            btn.innerHTML = "<span>✅ ĐÃ COPY!</span>";
+            setTimeout(() => btn.innerHTML = original, 2000);
+        });
+    }
+
+</script>
+</body>
+</html>
